@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { collectNewsForTicker } from '../../services/rss.service.js';
-import { selectBestNews } from '../../services/news-selection.service.js';
 
 const router = Router();
 
+// Coleta manual de um único ticker (teste). A coleta diária completa roda
+// em scripts/daily-run.js; a seleção, em `npm run select` (teste sem gravar).
 router.post('/collect-news', async (req, res) => {
     try {
         const { ticker } = req.body;
@@ -26,21 +27,6 @@ router.post('/collect-news', async (req, res) => {
 
         return res.status(500).json({
             error: 'Não foi possível realizar a coleta.'
-        });
-    }
-});
-
-router.post('/select-news', async (req, res) => {
-    try {
-        const result = await selectBestNews();
-
-        return res.json(result);
-
-    } catch (error) {
-        console.error('Erro ao selecionar notícia:', error);
-
-        return res.status(500).json({
-            error: 'Não foi possível selecionar uma notícia.'
         });
     }
 });

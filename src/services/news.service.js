@@ -10,25 +10,59 @@ function generateHash(value) {
 function normalizeTitle(title) {
     return title
         .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[̀-ͯ]/g, '')
         .toLowerCase()
         .trim()
         .replace(/\s+/g, ' ');
 }
 
+// Remove o sufixo " - Nome do Portal" que o Google News acrescenta ao título.
+// Sem ele, a mesma matéria tem o mesmo título em qualquer busca.
+export function cleanFeedTitle(title, source) {
+    const trimmed = String(title ?? '').trim().replace(/\s+/g, ' ');
+
+    if (source) {
+        const suffix = ` - ${String(source).trim()}`;
+
+        if (trimmed.endsWith(suffix)) {
+            return trimmed.slice(0, -suffix.length).trim();
+        }
+    }
+
+    return trimmed;
+}
+
+// Hash do título normalizado, sem o ticker: a mesma matéria encontrada nas
+// buscas de fundos diferentes vira um único registro.
+export function buildContentHash(title) {
+    return generateHash(normalizeTitle(title));
+}
+
 function normalizeUrl(url) {
     const normalizedUrl = new URL(url);
+
+    normalizedUrl.hash = '';
 
     for (const param of [...normalizedUrl.searchParams.keys()]) {
         if (
             param.startsWith('utm_') ||
-            ['fbclid', 'gclid'].includes(param)
+            ['fbclid', 'gclid', 'mc_cid', 'mc_eid', 'igshid'].includes(param)
         ) {
             normalizedUrl.searchParams.delete(param);
         }
     }
 
     return normalizedUrl.toString();
+}
+
+// Consulta barata feita antes de resolver o link do Google News.
+export async function newsExistsByTitle(title) {
+    const [rows] = await pool.execute(
+        'SELECT id FROM news WHERE content_hash = ? LIMIT 1',
+        [buildContentHash(title)]
+    );
+
+    return rows.length > 0;
 }
 
 export async function createNews(data) {
@@ -40,14 +74,8 @@ export async function createNews(data) {
         published_at = null
     } = data;
 
-    const normalizedTitle = normalizeTitle(title);
-    const normalizedUrl = normalizeUrl(source_url);
-
-    const sourceUrlHash = generateHash(normalizedUrl);
-
-    const contentHash = generateHash(
-        `${ticker.toUpperCase()}|${normalizedTitle}`
-    );
+    const sourceUrlHash = generateHash(normalizeUrl(source_url));
+    const contentHash = buildContentHash(title);
 
     const sql = `
         INSERT INTO news (
@@ -81,16 +109,10 @@ export async function createNews(data) {
 }
 
 export async function checkDuplicateNews(data) {
-    const { ticker, title, source_url } = data;
+    const { title, source_url } = data;
 
-    const normalizedTitle = normalizeTitle(title);
-    const normalizedUrl = normalizeUrl(source_url);
-
-    const sourceUrlHash = generateHash(normalizedUrl);
-
-    const contentHash = generateHash(
-        `${ticker.toUpperCase()}|${normalizedTitle}`
-    );
+    const sourceUrlHash = generateHash(normalizeUrl(source_url));
+    const contentHash = buildContentHash(title);
 
     const sql = `
         SELECT
@@ -135,9 +157,7 @@ export async function updateDuplicateNewsSource(data) {
         };
     }
 
-    const contentHash = generateHash(
-        `${ticker.toUpperCase()}|${normalizeTitle(title)}`
-    );
+    const contentHash = buildContentHash(title);
 
     const sourceUrlHash = generateHash(
         normalizeUrl(source_url)

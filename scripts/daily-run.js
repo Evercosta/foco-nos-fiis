@@ -11,7 +11,11 @@
 import 'dotenv/config';
 
 import pool from '../src/config/database.js';
-import { getSaoPauloDate, getSaoPauloDateTime } from '../src/utils/calendar.js';
+import {
+    getSaoPauloDate,
+    getSaoPauloDateTime,
+    getBusinessDaysWindowStart
+} from '../src/utils/calendar.js';
 
 import {
     acquireRunLock,
@@ -22,6 +26,9 @@ import {
 } from '../src/services/run-guard.service.js';
 
 import { getIfixUniverse } from '../src/services/ifix.service.js';
+import { collectUniverseNews } from '../src/services/rss.service.js';
+import { runEditorialSelection } from '../src/services/editorial-selection.service.js';
+import { MAX_LOOKBACK_BUSINESS_DAYS } from '../src/config/editorial-rules.js';
 
 function log(message) {
     console.log(`[${getSaoPauloDateTime()}] ${message}`);
@@ -70,12 +77,68 @@ async function main() {
             `${universe.refreshed ? ', atualizada agora da B3' : ''}).`
         );
 
-        // Próximas fases: coleta → seleção por IA → validação → arte →
-        // publicação → registro.
-        const message = 'Etapas de coleta, seleção e publicação ainda não implementadas.';
+        // Coleta das notícias da janela máxima (5 dias úteis).
+        const since = getBusinessDaysWindowStart(MAX_LOOKBACK_BUSINESS_DAYS, runDate);
 
-        await finishRun(runId, { status: 'skipped', message });
-        log(message);
+        log(`Coletando notícias desde ${since}...`);
+
+        const collection = await collectUniverseNews(universe.tickers, { since });
+
+        log(
+            `Coleta: ${collection.inserted} nova(s), ${collection.duplicated} já cadastrada(s), ` +
+            `${collection.notAboutTicker} fora do tema, ${collection.outOfWindow} fora da janela, ` +
+            `${collection.errors} erro(s) em ${collection.found} itens de ${collection.tickers} feeds.`
+        );
+
+        if (collection.failedTickers.length > 0) {
+            log(`Feeds com falha: ${collection.failedTickers.join(', ')}.`);
+        }
+
+        if (collection.tickers === 0) {
+            throw new Error('Nenhum feed de notícias pôde ser consultado.');
+        }
+
+        // Seleção por IA + validação no backend.
+        const selection = await runEditorialSelection({
+            runDate,
+            universe: universe.tickers
+        });
+
+        for (const line of selection.log) {
+            log(line);
+        }
+
+        log(`Chamadas à IA: ${selection.aiCalls} (${selection.aiModel}).`);
+
+        if (!selection.selected) {
+            // Briefing: sem notícia elegível, encerrar sem publicar.
+            await finishRun(runId, {
+                status: 'no_news',
+                message: selection.reason,
+                aiModel: selection.aiModel
+            });
+
+            log(`Nada a publicar hoje: ${selection.reason}`);
+            return 0;
+        }
+
+        const { content } = selection;
+
+        log(`Manchete: ${content.headline}`);
+        log(`Legenda:\n${content.caption}`);
+
+        // Próximas fases: arte (5) → publicação no Instagram (6).
+        const message =
+            `Selecionada #${content.newsId} ${content.ticker}; ` +
+            'arte e publicação ainda não implementadas. ' +
+            `Motivo: ${content.justification}`;
+
+        await finishRun(runId, {
+            status: 'skipped',
+            message,
+            newsId: content.newsId,
+            aiModel: selection.aiModel
+        });
 
         return 0;
 

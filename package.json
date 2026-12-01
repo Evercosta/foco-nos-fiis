@@ -8,6 +8,7 @@
     "start": "node src/app.js",
     "daily-run": "node scripts/daily-run.js",
     "update-ifix": "node scripts/update-ifix.js",
+    "select": "node scripts/select-news.js",
     "test": "node --test \"tests/**/*.test.js\""
   },
   "dependencies": {

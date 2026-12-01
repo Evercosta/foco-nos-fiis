@@ -20,7 +20,11 @@ const pool = mysql.createPool({
     charset: 'utf8mb4',
 
     // Conversão de objetos Date do JavaScript para DATETIME.
-    timezone: DB_TIMEZONE
+    timezone: DB_TIMEZONE,
+
+    // Colunas DATE voltam como texto 'YYYY-MM-DD' (data de calendário,
+    // sem hora nem fuso), no mesmo formato de utils/calendar.js.
+    dateStrings: ['DATE']
 });
 
 // NOW(), CURRENT_TIMESTAMP e DATE() no MySQL também passam a usar
