@@ -22,6 +22,7 @@ import {
     closeInterruptedRuns,
     checkDailyEligibility,
     startRun,
+    markRunPublishing,
     finishRun
 } from '../src/services/run-guard.service.js';
 
@@ -29,6 +30,18 @@ import { getIfixUniverse } from '../src/services/ifix.service.js';
 import { collectUniverseNews } from '../src/services/rss.service.js';
 import { runEditorialSelection } from '../src/services/editorial-selection.service.js';
 import { renderArt, getArtPath } from '../src/services/art.service.js';
+import { getInstagramToken } from '../src/services/instagram-auth.service.js';
+import { getAccount } from '../src/services/instagram.service.js';
+
+import {
+    isPublishEnabled,
+    buildPublicImageUrl,
+    assertPublicImage,
+    publishImage,
+    recordPublication,
+    releaseSelectedNews,
+    PublishOutcomeError
+} from '../src/services/publication.service.js';
 import { MAX_LOOKBACK_BUSINESS_DAYS } from '../src/config/editorial-rules.js';
 
 function log(message) {
@@ -137,20 +150,96 @@ async function main() {
 
         log(`Arte gerada: ${imagePath}`);
 
-        // Próxima fase: publicação no Instagram (6).
-        const message =
-            `Selecionada #${content.newsId} ${content.ticker}; arte gerada; ` +
-            'publicação ainda não implementada. ' +
-            `Motivo: ${content.justification}`;
+        const runInfo = { newsId: content.newsId, aiModel: selection.aiModel };
 
-        await finishRun(runId, {
-            status: 'skipped',
-            message,
-            newsId: content.newsId,
-            aiModel: selection.aiModel
-        });
+        // Interruptor de segurança desligado: tudo pronto, mas só simula.
+        if (!isPublishEnabled()) {
+            const message =
+                `Simulação (INSTAGRAM_PUBLISH_ENABLED desligado): publicaria #${content.newsId} ` +
+                `${content.ticker}. Motivo: ${content.justification}`;
 
-        return 0;
+            await finishRun(runId, { status: 'skipped', message, ...runInfo });
+            log('Simulação: publicação no Instagram desligada (INSTAGRAM_PUBLISH_ENABLED).');
+            return 0;
+        }
+
+        // Publicação real -------------------------------------------------------
+        let published;
+
+        try {
+            const imageUrl = buildPublicImageUrl(imagePath);
+            await assertPublicImage(imageUrl);
+
+            const token = await getInstagramToken();
+            const account = await getAccount(token);
+
+            log(`Publicando em @${account.username}: ${imageUrl}`);
+
+            published = await publishImage({
+                token,
+                userId: account.userId,
+                imageUrl,
+                caption: content.caption,
+                onBeforePublish: () => markRunPublishing(runId, content.newsId)
+            });
+
+        } catch (error) {
+            if (error instanceof PublishOutcomeError && error.outcome === 'unknown') {
+                // Pode ter saído: fica em 'publishing' e trava as próximas
+                // execuções até conferência manual (briefing: não repetir cegamente).
+                await finishRun(runId, {
+                    status: 'publishing',
+                    message: `${error.message} Confira o Instagram antes de liberar a rotina.`,
+                    ...runInfo
+                });
+
+                log(`ATENÇÃO: resultado da publicação desconhecido. ${error.message}`);
+                return 1;
+            }
+
+            // Com certeza não publicou: a notícia volta a concorrer amanhã e a
+            // execução é registrada como falha no bloco catch principal.
+            await releaseSelectedNews(content.newsId)
+                .catch(releaseError => console.error('Falha ao liberar a notícia:', releaseError));
+
+            throw error;
+        }
+
+        log(
+            `Publicado no Instagram (mídia ${published.mediaId ?? 'desconhecida'}` +
+            `${published.recovered ? ', confirmado após erro' : ''}).`
+        );
+
+        try {
+            const publicationId = await recordPublication({
+                content,
+                imagePath,
+                mediaId: published.mediaId
+            });
+
+            await finishRun(runId, {
+                status: 'published',
+                message: `Publicado ${content.ticker} (publications #${publicationId}, mídia ${published.mediaId ?? '?'}).`,
+                ...runInfo
+            });
+
+            log(`Registrado em publications #${publicationId}.`);
+            return 0;
+
+        } catch (error) {
+            // Saiu no Instagram, mas não ficou registrado: trava a rotina para
+            // não publicar de novo hoje.
+            await finishRun(runId, {
+                status: 'publishing',
+                message:
+                    `Publicado no Instagram (mídia ${published.mediaId ?? '?'}), mas falhou ao ` +
+                    `registrar em publications: ${error.message}. Registre manualmente.`,
+                ...runInfo
+            });
+
+            log(`ATENÇÃO: publicado, mas não registrado no banco. ${error.message}`);
+            return 1;
+        }
 
     } catch (error) {
         console.error(error);

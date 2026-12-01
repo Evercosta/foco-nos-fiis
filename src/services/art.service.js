@@ -4,7 +4,7 @@
 // formato exigido pela API do Instagram.
 
 import { mkdir } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
@@ -22,11 +22,12 @@ import {
 const HIGHLIGHT_PATTERN =
     /(?:R\$\s?\d+(?:[.,]\d+)*(?:\s(?:mil|milhão|milhões|bilhão|bilhões|bi|mi)(?![\p{L}]))?|\d+(?:[.,]\d+)*\s?%|\d+(?:[.,]\d+)*\s(?:mil|milhão|milhões|bilhão|bilhões)(?![\p{L}]))/gu;
 
-// Pasta das artes geradas (fora do Git): storage/arts/AAAA-MM-DD-TICKER.jpg
+// Pasta das artes geradas (fora do Git), servida pelo site em /arts para o
+// Instagram baixar a imagem: storage/arts/AAAA-MM-DD-TICKER.jpg
+export const ARTS_DIR = fileURLToPath(new URL('../../storage/arts/', import.meta.url));
+
 export function getArtPath(runDate, ticker, prefix = '') {
-    return fileURLToPath(
-        new URL(`../../storage/arts/${prefix}${runDate}-${ticker}.jpg`, import.meta.url)
-    );
+    return join(ARTS_DIR, `${prefix}${runDate}-${ticker}.jpg`);
 }
 
 function escapeMarkup(text) {

@@ -1,4 +1,4 @@
--- Esquema completo do banco Foco nos FIIs (estado após a migração 002).
+-- Esquema completo do banco Foco nos FIIs (estado após a migração 003).
 -- Use este arquivo para criar um banco novo do zero.
 -- Para atualizar um banco existente, aplique os arquivos de database/migrations
 -- em ordem.
@@ -73,4 +73,15 @@ CREATE TABLE `ifix_composition` (
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`ticker`),
   KEY `idx_ifix_ranking` (`ranking`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Chave de acesso do Instagram, renovada automaticamente pela rotina.
+CREATE TABLE `instagram_auth` (
+  `id` tinyint unsigned NOT NULL,
+  `access_token` text COLLATE utf8mb4_unicode_ci NOT NULL,
+  `expires_at` datetime DEFAULT NULL,
+  `seed_hash` char(64) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `refreshed_at` datetime DEFAULT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

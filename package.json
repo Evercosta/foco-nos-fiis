@@ -10,6 +10,7 @@
     "update-ifix": "node scripts/update-ifix.js",
     "select": "node scripts/select-news.js",
     "art-preview": "node scripts/art-preview.js",
+    "instagram-check": "node scripts/instagram-check.js",
     "test": "node --test \"tests/**/*.test.js\""
   },
   "dependencies": {
