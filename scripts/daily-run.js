@@ -28,6 +28,7 @@ import {
 import { getIfixUniverse } from '../src/services/ifix.service.js';
 import { collectUniverseNews } from '../src/services/rss.service.js';
 import { runEditorialSelection } from '../src/services/editorial-selection.service.js';
+import { renderArt, getArtPath } from '../src/services/art.service.js';
 import { MAX_LOOKBACK_BUSINESS_DAYS } from '../src/config/editorial-rules.js';
 
 function log(message) {
@@ -127,10 +128,19 @@ async function main() {
         log(`Manchete: ${content.headline}`);
         log(`Legenda:\n${content.caption}`);
 
-        // Próximas fases: arte (5) → publicação no Instagram (6).
+        // Arte 1080x1080.
+        const imagePath = await renderArt({
+            ticker: content.ticker,
+            headline: content.headline,
+            outputPath: getArtPath(runDate, content.ticker)
+        });
+
+        log(`Arte gerada: ${imagePath}`);
+
+        // Próxima fase: publicação no Instagram (6).
         const message =
-            `Selecionada #${content.newsId} ${content.ticker}; ` +
-            'arte e publicação ainda não implementadas. ' +
+            `Selecionada #${content.newsId} ${content.ticker}; arte gerada; ` +
+            'publicação ainda não implementada. ' +
             `Motivo: ${content.justification}`;
 
         await finishRun(runId, {

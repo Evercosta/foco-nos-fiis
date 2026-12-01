@@ -5,7 +5,8 @@ import {
     validateDecision,
     extractNumbers,
     sanitizeHashtags,
-    buildFinalCaption
+    buildFinalCaption,
+    cleanHeadline
 } from '../src/services/editorial-validation.js';
 
 import { DISCLAIMER } from '../src/config/editorial-rules.js';
@@ -142,8 +143,27 @@ test('hashtags: limpa, remove repetidas e limita a 5', () => {
     );
 });
 
-test('legenda final sem hashtags não deixa linha vazia no fim', () => {
-    const caption = buildFinalCaption({ caption: 'Texto.', source: 'Fiis', hashtags: [] });
+test('legenda final no formato do perfil, sem linha vazia no fim', () => {
+    const caption = buildFinalCaption({
+        ticker: 'HGLG11',
+        headline: 'Dividendo de R$ 1,17 é mantido',
+        caption: 'Texto.',
+        source: 'Fiis',
+        hashtags: []
+    });
 
-    assert.equal(caption, `Texto.\n\nFonte: Fiis\n\n${DISCLAIMER}`);
+    assert.equal(
+        caption,
+        `📊 HGLG11: Dividendo de R$ 1,17 é mantido\n\nTexto.\n\nFonte: Fiis\n\n${DISCLAIMER}`
+    );
+});
+
+test('manchete perde o ticker do início (ele vai na etiqueta da arte)', () => {
+    assert.equal(cleanHeadline('HGRE11 investe R$ 205,4 milhões', 'HGRE11'), 'Investe R$ 205,4 milhões');
+    assert.equal(cleanHeadline('FII HGLG11: dividendo mantido', 'HGLG11'), 'Dividendo mantido');
+    assert.equal(cleanHeadline('Resultado sobe 22,3%', 'HGLG11'), 'Resultado sobe 22,3%');
+
+    const result = validate(baseDecision());
+
+    assert.ok(result.content.caption.startsWith('📊 HGRE11: Investe R$ 205,4 milhões'));
 });

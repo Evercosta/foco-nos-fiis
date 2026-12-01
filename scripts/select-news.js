@@ -9,6 +9,7 @@ import pool from '../src/config/database.js';
 import { getSaoPauloDate } from '../src/utils/calendar.js';
 import { getIfixUniverse } from '../src/services/ifix.service.js';
 import { runEditorialSelection } from '../src/services/editorial-selection.service.js';
+import { renderArt, getArtPath } from '../src/services/art.service.js';
 
 try {
     const universe = await getIfixUniverse();
@@ -38,6 +39,14 @@ try {
 
         console.log(`\n--- Manchete\n${c.headline}`);
         console.log(`\n--- Legenda\n${c.caption}`);
+
+        const imagePath = await renderArt({
+            ticker: c.ticker,
+            headline: c.headline,
+            outputPath: getArtPath(getSaoPauloDate(), c.ticker, 'teste-')
+        });
+
+        console.log(`\n--- Arte de teste\n${imagePath}`);
     }
 
 } catch (error) {

@@ -80,9 +80,20 @@ export function sanitizeHashtags(hashtags) {
     return result;
 }
 
-// Legenda final: texto da IA + fonte + aviso fixo + hashtags no final.
-export function buildFinalCaption({ caption, source, hashtags }) {
+// Manchete sem o ticker no início (ele já aparece na etiqueta da arte).
+export function cleanHeadline(headline, ticker) {
+    const withoutTicker = String(headline ?? '')
+        .trim()
+        .replace(new RegExp(`^(FII\\s+)?${ticker}\\b\\s*[:\\-–—]?\\s*`, 'i'), '');
+
+    return withoutTicker.charAt(0).toUpperCase() + withoutTicker.slice(1);
+}
+
+// Legenda final, no formato dos posts do perfil:
+// 📊 TICKER: manchete / texto da IA / fonte / aviso fixo / hashtags.
+export function buildFinalCaption({ ticker, headline, caption, source, hashtags }) {
     const parts = [
+        `📊 ${ticker}: ${headline}`,
         caption.trim(),
         `Fonte: ${source}`,
         DISCLAIMER
@@ -156,7 +167,7 @@ export function validateDecision({
     }
 
     // Campos -------------------------------------------------------------------
-    const headline = String(decision.headline ?? '').trim();
+    const headline = cleanHeadline(decision.headline, candidate.ticker);
     const caption = String(decision.caption ?? '').trim();
     const facts = Array.isArray(decision.facts) ? decision.facts : [];
 
@@ -202,7 +213,13 @@ export function validateDecision({
 
     // Legenda final ------------------------------------------------------------
     const hashtags = sanitizeHashtags(decision.hashtags);
-    const finalCaption = buildFinalCaption({ caption, source: candidate.source, hashtags });
+    const finalCaption = buildFinalCaption({
+        ticker: candidate.ticker,
+        headline,
+        caption,
+        source: candidate.source,
+        hashtags
+    });
 
     if (finalCaption.length > CAPTION_MAX_LENGTH) {
         errors.push(`Legenda final com ${finalCaption.length} caracteres (máximo ${CAPTION_MAX_LENGTH}).`);

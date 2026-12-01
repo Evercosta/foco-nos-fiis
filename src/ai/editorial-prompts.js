@@ -167,8 +167,11 @@ Se escolher (decision = "select"):
   contrário, string vazia.
 - facts: de 2 a 6 fatos centrais. Em "evidence", copie LITERALMENTE o trecho
   do artigo que comprova o fato, sem alterar palavras, números ou pontuação.
-- headline: manchete objetiva para a arte, com o ticker, em até
-  ${HEADLINE_MAX_LENGTH} caracteres.
+- headline: manchete objetiva para a arte, em até ${HEADLINE_MAX_LENGTH}
+  caracteres, SEM o ticker (ele aparece em destaque separado), começando
+  com letra maiúscula e trazendo o número mais relevante quando houver.
+  Exemplo: "Resultado sobe 22,3% em outubro e dividendo de R$ 1,17 por
+  cota é mantido".
 - caption: legenda em português, de 2 a 4 parágrafos curtos separados por
   linha em branco: (1) o fato principal com os números relevantes;
   (2) detalhes; (3) contexto da importância para o cotista, sem opinião de

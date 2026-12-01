@@ -36,7 +36,8 @@ export const MAX_HASHTAGS = 5;
 // Limite de legenda do Instagram.
 export const CAPTION_MAX_LENGTH = 2200;
 
-// Aviso educativo fixo, acrescentado pelo backend (não pela IA).
+// Aviso educativo fixo, acrescentado pelo backend (não pela IA),
+// no mesmo texto já usado nos posts do perfil.
 export const DISCLAIMER =
-    'Conteúdo informativo e educativo. Não é recomendação de compra ou venda. ' +
-    'Rentabilidade passada não garante rentabilidade futura.';
+    '⚠️ Conteúdo educativo, não é recomendação de investimento. ' +
+    'Consulte um profissional certificado antes de investir.';
