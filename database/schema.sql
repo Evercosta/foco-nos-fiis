@@ -1,4 +1,4 @@
--- Esquema completo do banco Foco nos FIIs (estado após a migração 001).
+-- Esquema completo do banco Foco nos FIIs (estado após a migração 002).
 -- Use este arquivo para criar um banco novo do zero.
 -- Para atualizar um banco existente, aplique os arquivos de database/migrations
 -- em ordem.
@@ -60,4 +60,17 @@ CREATE TABLE `job_runs` (
   KEY `idx_job_runs_date` (`run_date`),
   KEY `idx_job_runs_status` (`status`),
   CONSTRAINT `fk_job_runs_news` FOREIGN KEY (`news_id`) REFERENCES `news` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Universo de fundos: os 50 maiores do IFIX, atualizado cerca de uma vez
+-- por mês pela rotina diária a partir da carteira do dia da B3.
+CREATE TABLE `ifix_composition` (
+  `ticker` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `part` decimal(7,3) NOT NULL,
+  `ranking` smallint unsigned NOT NULL,
+  `reference_date` date NOT NULL,
+  `updated_at` datetime NOT NULL,
+  PRIMARY KEY (`ticker`),
+  KEY `idx_ifix_ranking` (`ranking`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

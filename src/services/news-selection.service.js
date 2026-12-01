@@ -1,5 +1,5 @@
-import { IFIX_TICKERS } from '../config/ifix-tickers.js';
 import pool from '../config/database.js';
+import { getIfixUniverse } from './ifix.service.js';
 
 // Calcula a data limite considerando cinco dias úteis anteriores.
 function getBusinessDaysLimit() {
@@ -139,6 +139,8 @@ export async function selectBestNews() {
             GROUP BY ticker
         `);
 
+        const { tickers: ifixTickers } = await getIfixUniverse();
+
         // Calcula a pontuação de cada notícia.
         const rankedNews = news.map(item => {
             const date = item.published_at || item.created_at;
@@ -150,7 +152,7 @@ export async function selectBestNews() {
                 history
             );
 
-            const ifixBonus = IFIX_TICKERS.has(item.ticker) ? 20 : 0;
+            const ifixBonus = ifixTickers.has(item.ticker) ? 20 : 0;
 
             return {
                 ...item,

@@ -21,6 +21,8 @@ import {
     finishRun
 } from '../src/services/run-guard.service.js';
 
+import { getIfixUniverse } from '../src/services/ifix.service.js';
+
 function log(message) {
     console.log(`[${getSaoPauloDateTime()}] ${message}`);
 }
@@ -54,6 +56,19 @@ async function main() {
             log(`Pulada: ${eligibility.reason}`);
             return 0;
         }
+
+        // Universo editorial: 50 maiores do IFIX (atualizado ~1x por mês).
+        const universe = await getIfixUniverse();
+
+        if (universe.warning) {
+            log(`Aviso: ${universe.warning}`);
+        }
+
+        log(
+            `Universo IFIX: ${universe.tickers.size} fundos ` +
+            `(carteira de ${universe.referenceDate}` +
+            `${universe.refreshed ? ', atualizada agora da B3' : ''}).`
+        );
 
         // Próximas fases: coleta → seleção por IA → validação → arte →
         // publicação → registro.
