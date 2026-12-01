@@ -1,6 +1,8 @@
+// Carrega o .env antes de qualquer outro módulo ler process.env.
+import 'dotenv/config';
+
 import express from 'express';
 import helmet from 'helmet';
-import dotenv from 'dotenv';
 
 import healthRoutes from './routes/health.routes.js';
 import databaseRoutes from './routes/database.routes.js';
@@ -10,8 +12,6 @@ import collectionRoutes from './routes/agents/collection.routes.js';
 import urlRecoveryRoutes from './routes/agents/url-recovery.routes.js';
 import articleExtractionRoutes from './routes/agents/article-extraction.routes.js';
 import aiAnalysisRoutes from './routes/agents/ai-analysis.routes.js';
-
-dotenv.config();
 
 const app = express();
 
