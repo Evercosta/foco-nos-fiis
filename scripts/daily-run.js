@@ -27,6 +27,7 @@ import {
 } from '../src/services/run-guard.service.js';
 
 import { getIfixUniverse } from '../src/services/ifix.service.js';
+import { runRetention } from '../src/services/retention.service.js';
 import { collectUniverseNews } from '../src/services/rss.service.js';
 import { runEditorialSelection } from '../src/services/editorial-selection.service.js';
 import { renderArt, getArtPath } from '../src/services/art.service.js';
@@ -65,6 +66,17 @@ async function main() {
 
         if (interrupted > 0) {
             log(`${interrupted} execução(ões) interrompida(s) marcada(s) como falha.`);
+        }
+
+        // Limpeza do que passou do prazo de retenção (não impede a rotina).
+        try {
+            const removed = await runRetention();
+
+            if (removed.news > 0 || removed.arts > 0) {
+                log(`Limpeza: ${removed.news} notícia(s) e ${removed.arts} arte(s) antigas removidas.`);
+            }
+        } catch (error) {
+            log(`Aviso: falha na limpeza de dados antigos (${error.message}).`);
         }
 
         runId = await startRun(runDate);

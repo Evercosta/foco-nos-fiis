@@ -7,24 +7,30 @@ import mysql from 'mysql2/promise';
 // (src/app.js ou scripts/*.js) com `import 'dotenv/config'`.
 export const DB_TIMEZONE = '-03:00';
 
-const pool = mysql.createPool({
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT || 3306),
-    user: process.env.DB_USER,
-    password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME,
+// Opções de conexão comuns ao app e ao script de migração.
+export function getConnectionOptions() {
+    return {
+        host: process.env.DB_HOST,
+        port: Number(process.env.DB_PORT || 3306),
+        user: process.env.DB_USER,
+        password: process.env.DB_PASSWORD,
+        database: process.env.DB_NAME,
+        charset: 'utf8mb4',
 
+        // Conversão de objetos Date do JavaScript para DATETIME.
+        timezone: DB_TIMEZONE,
+
+        // Colunas DATE voltam como texto 'YYYY-MM-DD' (data de calendário,
+        // sem hora nem fuso), no mesmo formato de utils/calendar.js.
+        dateStrings: ['DATE']
+    };
+}
+
+const pool = mysql.createPool({
+    ...getConnectionOptions(),
     waitForConnections: true,
     connectionLimit: 5,
-    queueLimit: 0,
-    charset: 'utf8mb4',
-
-    // Conversão de objetos Date do JavaScript para DATETIME.
-    timezone: DB_TIMEZONE,
-
-    // Colunas DATE voltam como texto 'YYYY-MM-DD' (data de calendário,
-    // sem hora nem fuso), no mesmo formato de utils/calendar.js.
-    dateStrings: ['DATE']
+    queueLimit: 0
 });
 
 // NOW(), CURRENT_TIMESTAMP e DATE() no MySQL também passam a usar
