@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "nodemon src/app.js",
+    "dev": "node --watch src/app.js",
     "start": "node src/app.js",
     "daily-run": "node scripts/daily-run.js",
     "update-ifix": "node scripts/update-ifix.js",
@@ -22,11 +22,8 @@
     "express": "^5.1.0",
     "helmet": "^8.1.0",
     "jsdom": "^31.0.1",
-    "mysql2": "^3.14.0",
+    "mysql2": "^3.26.0",
     "rss-parser": "^3.13.0",
     "sharp": "^0.35.5"
-  },
-  "devDependencies": {
-    "nodemon": "^3.1.10"
   }
 }

@@ -7,10 +7,21 @@ import mysql from 'mysql2/promise';
 // (src/app.js ou scripts/*.js) com `import 'dotenv/config'`.
 export const DB_TIMEZONE = '-03:00';
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
+
 // Opções de conexão comuns ao app e ao script de migração.
 export function getConnectionOptions() {
+    const host = String(process.env.DB_HOST ?? '').trim();
+
     return {
-        host: process.env.DB_HOST,
+        host,
+
+        // MySQL 8 sem TLS (caching_sha2_password) precisa buscar a chave pública
+        // do servidor. Desde o mysql2 3.26 isso é bloqueado por padrão porque um
+        // servidor falso poderia capturar a senha; no próprio computador
+        // (localhost) não há esse risco, então só ali é liberado.
+        allowPublicKeyRetrieval: LOOPBACK_HOSTS.has(host.toLowerCase()),
+
         port: Number(process.env.DB_PORT || 3306),
         user: process.env.DB_USER,
         password: process.env.DB_PASSWORD,
