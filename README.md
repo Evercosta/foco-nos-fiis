@@ -22,7 +22,8 @@ O Cron da hospedagem roda `scripts/daily-run.js` uma vez por dia útil:
 6. **Arte** 1080×1080 e **legenda** (fonte, aviso educativo e até 5 hashtags).
 7. **Publicação** no Instagram e registro em `publications`.
 
-Cada execução fica registrada em `job_runs`.
+Cada execução fica registrada em `job_runs` e, com `HEALTHCHECK_URL`
+configurado, avisa o monitoramento (ver **Monitoramento**).
 
 ## Instalação
 
@@ -44,8 +45,9 @@ npm test
 | `npm run art-preview -- TICKER "manchete"` | Gera uma arte de exemplo |
 | `npm run update-ifix` | Atualiza na hora a lista dos 50 maiores do IFIX |
 | `npm run instagram-check` | Diagnóstico da conta/chave do Instagram (não publica) |
+| `npm run status` | Situação do sistema: pontos de atenção, últimas execuções e publicações |
 | `npm run migrate` | Aplica migrações pendentes (`-- --baseline` marca as atuais como aplicadas) |
-| `npm start` / `npm run dev` | Site: serve as artes em `/arts` e as rotas administrativas |
+| `npm start` / `npm run dev` | Site: serve as artes em `/arts` e o painel `/admin/status` |
 | `npm test` | Testes automatizados |
 
 ## Operação
@@ -86,8 +88,68 @@ SELECT run_date, status, message FROM job_runs ORDER BY id DESC LIMIT 20;
   da B3 (exceções vão em `EXTRA_CLOSED_DAYS` / `EXTRA_OPEN_DAYS`).
 
 ### Retenção
-Notícias nunca publicadas e artes não publicadas são apagadas após 30 dias.
-Publicações ficam para sempre.
+A rotina limpa sozinha, a cada execução:
+
+| Dado | Prazo |
+|---|---|
+| Notícias nunca publicadas e artes não publicadas | 30 dias |
+| Histórico de execuções (`job_runs`) | 1 ano |
+| Publicações (e suas notícias e artes) | para sempre |
+
+Execuções travadas em `publishing` (e a notícia ligada a elas) nunca são
+apagadas: esperam a conferência manual.
+
+### Migrações em banco montado à mão
+`npm run migrate` registra o que já foi aplicado na tabela `schema_migrations`.
+Num banco criado à mão com `database/schema.sql` (ex.: pelo phpMyAdmin), rode
+**uma única vez** o SQL abaixo para marcar as migrações atuais como aplicadas:
+
+```sql
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  name varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  applied_at datetime NOT NULL,
+  PRIMARY KEY (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT IGNORE INTO schema_migrations (name, applied_at) VALUES
+  ('001_controle_diario.sql', NOW()),
+  ('002_ifix_composition.sql', NOW()),
+  ('003_instagram_auth.sql', NOW());
+```
+
+Migrações futuras (`database/migrations/004_...`) que não puderem rodar pelo
+`npm run migrate` são aplicadas no phpMyAdmin e registradas com o mesmo
+`INSERT`.
+
+## Monitoramento
+
+### Alerta da rotina (healthchecks.io)
+Com `HEALTHCHECK_URL` configurado, a rotina avisa o serviço no início e no
+fim. O serviço manda **e-mail** quando:
+
+- o aviso **não chega** no horário (Cron parado, servidor fora, erro antes de
+  começar);
+- a rotina **falha** ou fica travada em `publishing`;
+- algo **precisa de atenção**: 3 dias úteis seguidos sem publicar, chave do
+  Instagram perto de expirar, lista do IFIX sem atualizar há mais de 44 dias.
+
+O aviso leva só o status e o motivo (sem chaves ou senhas). Configuração do
+check: agenda Cron `0 22 * * 1-5`, fuso **UTC**, tolerância de 30 minutos.
+
+### Disponibilidade do site
+Um monitor externo gratuito (ex.: UptimeRobot) consultando `/health` a cada
+2 horas avisa se o site cair. É um aviso antecipado: no horário da publicação a
+própria rotina confere se a arte está acessível e, se não estiver, falha e o
+healthchecks.io manda o alerta.
+
+### Painel
+`GET /admin/status` (com `Authorization: Bearer <ADMIN_TOKEN>`) ou
+`npm run status` mostram os pontos de atenção, as últimas execuções e
+publicações, a lista do IFIX, a chave do Instagram e os totais do banco.
+
+```powershell
+Invoke-RestMethod https://<site>/admin/status -Headers @{ Authorization = "Bearer <ADMIN_TOKEN>" }
+```
 
 ## Rotas do site
 
@@ -95,7 +157,7 @@ Publicações ficam para sempre.
 |---|---|
 | `/health` | pública |
 | `/arts/<arquivo>.jpg` | pública (o Instagram baixa a arte daqui) |
-| `/health/database`, `/news`, `/publications`, `/agents/*` | `Authorization: Bearer <ADMIN_TOKEN>`; desligadas sem `ADMIN_TOKEN` |
+| `/admin/status` | `Authorization: Bearer <ADMIN_TOKEN>`; desligada sem `ADMIN_TOKEN` |
 
 ## Estrutura
 
@@ -103,8 +165,8 @@ Publicações ficam para sempre.
 scripts/            pontos de entrada (daily-run, select, migrate, ...)
 src/ai/             camada de IA independente do provedor + prompts editoriais
 src/config/         regras editoriais, feriados da B3, estilo da arte, banco
-src/services/       coleta, seleção, validação, arte, Instagram, retenção
-src/routes/         rotas administrativas/de teste
+src/services/       coleta, seleção, validação, arte, Instagram, retenção, status
+src/routes/         /health e /admin/status
 database/           schema.sql (banco novo) e migrations/ (bancos existentes)
 assets/             fonte Inter (licença OFL) e logotipos
 storage/arts/       artes geradas (fora do Git)

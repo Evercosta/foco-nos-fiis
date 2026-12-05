@@ -140,6 +140,18 @@ export function subtractBusinessDays(dateString, count) {
     return date;
 }
 
+// Quantos dias úteis existem depois de startDate até endDate (inclusive).
+// Ex.: última publicação na sexta e hoje terça = 2 (segunda e terça).
+export function countBusinessDaysAfter(startDate, endDate) {
+    let count = 0;
+
+    for (let date = addDays(startDate, 1); date <= endDate; date = addDays(date, 1)) {
+        if (isBusinessDay(date)) count++;
+    }
+
+    return count;
+}
+
 // Início da janela inicial do briefing: últimas 24 horas.
 export function getLast24HoursStart(instant = new Date()) {
     return getSaoPauloDateTime(

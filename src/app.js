@@ -5,12 +5,7 @@ import express from 'express';
 import helmet from 'helmet';
 
 import healthRoutes from './routes/health.routes.js';
-import databaseRoutes from './routes/database.routes.js';
-import newsRoutes from './routes/news.routes.js';
-import publicationsRoutes from './routes/publications.routes.js';
-import collectionRoutes from './routes/agents/collection.routes.js';
-import urlRecoveryRoutes from './routes/agents/url-recovery.routes.js';
-import articleExtractionRoutes from './routes/agents/article-extraction.routes.js';
+import adminRoutes from './routes/admin.routes.js';
 import { requireAdmin } from './middleware/admin-auth.js';
 import { ARTS_DIR } from './services/art.service.js';
 
@@ -20,7 +15,6 @@ const app = express();
 
 app.disable('x-powered-by');
 app.use(helmet());
-app.use(express.json({ limit: '100kb' }));
 
 // Públicas -----------------------------------------------------------------
 
@@ -34,14 +28,12 @@ app.use('/arts', (req, res, next) => {
     return next();
 }, express.static(ARTS_DIR, { index: false, dotfiles: 'ignore', maxAge: '7d' }));
 
-app.use('/health/database', requireAdmin, databaseRoutes);
+// Disponibilidade do site (monitor externo, ex.: UptimeRobot).
 app.use('/health', healthRoutes);
 
-// Administrativas/de teste: exigem "Authorization: Bearer <ADMIN_TOKEN>" ----
+// Administrativas: exigem "Authorization: Bearer <ADMIN_TOKEN>" -------------
 
-app.use('/news', requireAdmin, newsRoutes);
-app.use('/publications', requireAdmin, publicationsRoutes);
-app.use('/agents', requireAdmin, collectionRoutes, urlRecoveryRoutes, articleExtractionRoutes);
+app.use('/admin', requireAdmin, adminRoutes);
 
 app.use((_req, res) => {
     res.status(404).json({ error: 'Não encontrado.' });

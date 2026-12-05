@@ -6,6 +6,9 @@
 // Roda uma vez e encerra (sem processo permanente nem setInterval).
 // Código de saída: 0 = concluído (publicou, nada a publicar ou pulou),
 //                  1 = falha (registrada em job_runs).
+//
+// Com HEALTHCHECK_URL configurado, avisa o monitoramento no início e no fim
+// (ver src/services/monitor.service.js).
 
 // Carrega o .env antes de qualquer outro módulo ler process.env.
 import 'dotenv/config';
@@ -44,20 +47,27 @@ import {
     PublishOutcomeError
 } from '../src/services/publication.service.js';
 import { MAX_LOOKBACK_BUSINESS_DAYS } from '../src/config/editorial-rules.js';
+import { createMonitor, buildReport } from '../src/services/monitor.service.js';
+import { getSystemStatus } from '../src/services/status.service.js';
 
 function log(message) {
     console.log(`[${getSaoPauloDateTime()}] ${message}`);
 }
 
-async function main() {
-    const runDate = getSaoPauloDate();
+// Desfecho da execução: código de saída, status e motivo.
+function outcome(code, status, message = null) {
+    return { code, status, message };
+}
 
+async function main(runDate, monitor) {
     const lock = await acquireRunLock();
 
     if (!lock) {
         log('Outra execução já está em andamento. Encerrando sem fazer nada.');
-        return 0;
+        return outcome(0, 'locked');
     }
+
+    await monitor.start();
 
     let runId = null;
 
@@ -72,8 +82,11 @@ async function main() {
         try {
             const removed = await runRetention();
 
-            if (removed.news > 0 || removed.arts > 0) {
-                log(`Limpeza: ${removed.news} notícia(s) e ${removed.arts} arte(s) antigas removidas.`);
+            if (removed.news > 0 || removed.runs > 0 || removed.arts > 0) {
+                log(
+                    `Limpeza: ${removed.news} notícia(s), ${removed.runs} execução(ões) ` +
+                    `e ${removed.arts} arte(s) antigas removidas.`
+                );
             }
         } catch (error) {
             log(`Aviso: falha na limpeza de dados antigos (${error.message}).`);
@@ -87,7 +100,7 @@ async function main() {
         if (!eligibility.eligible) {
             await finishRun(runId, { status: 'skipped', message: eligibility.reason });
             log(`Pulada: ${eligibility.reason}`);
-            return 0;
+            return outcome(0, 'skipped', eligibility.reason);
         }
 
         // Universo editorial: 50 maiores do IFIX (atualizado ~1x por mês).
@@ -145,7 +158,7 @@ async function main() {
             });
 
             log(`Nada a publicar hoje: ${selection.reason}`);
-            return 0;
+            return outcome(0, 'no_news', selection.reason);
         }
 
         const { content } = selection;
@@ -172,7 +185,7 @@ async function main() {
 
             await finishRun(runId, { status: 'skipped', message, ...runInfo });
             log('Simulação: publicação no Instagram desligada (INSTAGRAM_PUBLISH_ENABLED).');
-            return 0;
+            return outcome(0, 'skipped', message);
         }
 
         // Publicação real -------------------------------------------------------
@@ -206,7 +219,7 @@ async function main() {
                 });
 
                 log(`ATENÇÃO: resultado da publicação desconhecido. ${error.message}`);
-                return 1;
+                return outcome(1, 'publishing', `Resultado da publicação desconhecido: ${error.message}`);
             }
 
             // Com certeza não publicou: a notícia volta a concorrer amanhã e a
@@ -236,7 +249,7 @@ async function main() {
             });
 
             log(`Registrado em publications #${publicationId}.`);
-            return 0;
+            return outcome(0, 'published', `${content.ticker}: ${content.headline}`);
 
         } catch (error) {
             // Saiu no Instagram, mas não ficou registrado: trava a rotina para
@@ -250,7 +263,7 @@ async function main() {
             });
 
             log(`ATENÇÃO: publicado, mas não registrado no banco. ${error.message}`);
-            return 1;
+            return outcome(1, 'publishing', `Publicado, mas não registrado no banco: ${error.message}`);
         }
 
     } catch (error) {
@@ -263,19 +276,59 @@ async function main() {
 
         log(`Falha: ${error.message}`);
 
-        return 1;
+        return outcome(1, 'failed', error.message);
 
     } finally {
         await lock.release().catch(error => console.error('Falha ao liberar trava:', error));
     }
 }
 
+// Pontos de atenção (execução travada, dias sem publicar, chave perto de
+// expirar...) e aviso final ao monitoramento.
+async function report(runDate, result, monitor) {
+    let attention;
+
+    try {
+        // A falha desta execução já vai na mensagem; não repete.
+        ({ attention } = await getSystemStatus({ recent: 1, includeLastRunFailure: false }));
+    } catch (error) {
+        attention = [`Não foi possível verificar a situação do sistema (${error.message}).`];
+    }
+
+    for (const item of attention) {
+        log(`Atenção: ${item}`);
+    }
+
+    const body = buildReport({ runDate, ...result, attention });
+
+    if (result.code !== 0 || attention.length > 0) {
+        await monitor.fail(body);
+    } else {
+        await monitor.success(body);
+    }
+}
+
+const runDate = getSaoPauloDate();
+const monitor = createMonitor();
+
 try {
-    process.exitCode = await main();
-} catch (error) {
-    // Erro antes de obter a trava (ex.: banco fora do ar).
-    console.error(error);
-    process.exitCode = 1;
+    let result;
+
+    try {
+        result = await main(runDate, monitor);
+    } catch (error) {
+        // Erro antes de obter a trava (ex.: banco fora do ar).
+        console.error(error);
+        result = outcome(1, 'failed', `Erro antes de iniciar a rotina: ${error.message}`);
+    }
+
+    // Outra execução em andamento: ela mesma avisa ao terminar.
+    if (result.status !== 'locked') {
+        await report(runDate, result, monitor);
+    }
+
+    process.exitCode = result.code;
+
 } finally {
     await pool.end();
 }
